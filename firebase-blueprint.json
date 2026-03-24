@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "users": {
+      "title": "User",
+      "description": "A user of the application.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The user's unique ID." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "photoURL": { "type": "string", "description": "The user's profile photo URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user account was created." }
+      },
+      "required": ["uid", "email"]
+    },
+    "projects": {
+      "title": "Project",
+      "description": "An AI-generated project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The project's unique ID." },
+        "ownerId": { "type": "string", "description": "The UID of the user who owns the project." },
+        "name": { "type": "string", "description": "The name of the project." },
+        "previewUrl": { "type": "string", "description": "The URL for the project preview." },
+        "generatedCode": { "type": "string", "description": "The React source code for the project." },
+        "lastModified": { "type": "string", "format": "date-time", "description": "When the project was last modified." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the project was created." }
+      },
+      "required": ["id", "ownerId", "name"]
+    },
+    "messages": {
+      "title": "Message",
+      "description": "A chat message within a project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The message's unique ID." },
+        "projectId": { "type": "string", "description": "The ID of the project this message belongs to." },
+        "role": { "type": "string", "enum": ["user", "assistant"], "description": "The role of the message sender." },
+        "content": { "type": "string", "description": "The content of the message." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "When the message was sent." }
+      },
+      "required": ["id", "projectId", "role", "content", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "users",
+      "description": "User profile documents."
+    },
+    "/projects/{projectId}": {
+      "schema": "projects",
+      "description": "Project documents."
+    },
+    "/projects/{projectId}/messages/{messageId}": {
+      "schema": "messages",
+      "description": "Messages within a project."
+    }
+  }
+}
