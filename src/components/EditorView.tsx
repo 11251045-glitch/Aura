@@ -40,7 +40,8 @@ import {
   X,
   Bug,
   Cpu,
-  Layers
+  Layers,
+  Download
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { GoogleGenAI } from "@google/genai";
@@ -61,7 +62,7 @@ import {
   getDoc
 } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 
 // Error Boundary for Preview
 class ErrorBoundary extends Component<{ children: ReactNode, onReset: () => void }, { hasError: boolean, error: Error | null }> {
@@ -118,10 +119,21 @@ interface Project {
 export default function EditorView() {
   const [user, loading] = useAuthState(auth);
   const navigate = useNavigate();
+  const location = useLocation();
   const { projectId: urlProjectId } = useParams();
   
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
+  
+  // Handle initial prompt from templates
+  useEffect(() => {
+    const state = location.state as { initialPrompt?: string };
+    if (state?.initialPrompt && !urlProjectId && messages.length === 0) {
+      setInput(state.initialPrompt);
+      // Optional: Clear state to prevent re-triggering on refresh
+      window.history.replaceState({}, document.title);
+    }
+  }, [location, urlProjectId, messages]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
   const [viewMode, setViewMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [isBuilding, setIsBuilding] = useState(false);
@@ -295,6 +307,8 @@ export default function EditorView() {
         timestamp: doc.data().timestamp?.toDate() || new Date()
       })) as any[];
       setVersions(versionsData);
+    }, (error) => {
+      console.error("Versions listener failed:", error);
     });
 
     return () => unsubscribe();
@@ -646,6 +660,26 @@ export default function EditorView() {
     } catch (err) {
       console.error("Failed to update project name:", err);
     }
+  };
+
+  const handleDownload = () => {
+    if (!generatedCode) return;
+    const fullHtml = generateSrcDoc(generatedCode);
+    const blob = new Blob([fullHtml], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${currentProject?.name || 'my-aura-app'}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    setTerminalLogs(prev => [...prev, { 
+      type: 'success', 
+      message: 'App exported successfully as standalone HTML file.', 
+      timestamp: new Date() 
+    }]);
   };
 
   const copyToClipboard = (text: string) => {
@@ -1097,6 +1131,16 @@ export default function EditorView() {
               >
                 <Share2 className="h-3.5 w-3.5" />
                 <span className="hidden xs:inline">Share</span>
+              </button>
+            )}
+            {generatedCode && (
+              <button 
+                onClick={handleDownload}
+                className="flex items-center gap-2 rounded-lg bg-white/5 px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-medium text-gray-400 border border-white/10 hover:bg-white/10 hover:text-white transition-all"
+                title="Export as Standalone HTML"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden xs:inline">Export</span>
               </button>
             )}
             <div className="hidden sm:block h-4 w-[1px] bg-[#1F1F1F]" />

@@ -68,10 +68,18 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 // Validate Connection to Firestore
 async function testConnection() {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    const testDoc = await getDocFromServer(doc(db, 'test', 'connection'));
+    console.log("Firestore connection successful");
   } catch (error) {
-    if(error instanceof Error && error.message.includes('the client is offline')) {
-      console.error("Please check your Firebase configuration. ");
+    console.error("Firestore connection failed:", error);
+    if(error instanceof Error) {
+      if (error.message.includes('the client is offline')) {
+        console.error("Please check your Firebase configuration. The client is reporting as offline.");
+      } else if (error.message.includes('Permission denied')) {
+        console.error("Firestore permission denied. Check your security rules.");
+      } else {
+        console.error("Unexpected Firestore error:", error.message);
+      }
     }
   }
 }

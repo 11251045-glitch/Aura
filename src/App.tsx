@@ -13,9 +13,29 @@ import Terms from './components/Terms';
 import Privacy from './components/Privacy';
 import About from './components/About';
 import Features from './components/Features';
+import NotFound from './components/NotFound';
+import Onboarding from './components/Onboarding';
+import { useState, useEffect } from 'react';
 
 export default function App() {
   const [user, loading] = useAuthState(auth);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      const onboarded = localStorage.getItem(`onboarded_${user.uid}`);
+      if (!onboarded) {
+        setShowOnboarding(true);
+      }
+    }
+  }, [user]);
+
+  const handleOnboardingComplete = () => {
+    if (user) {
+      localStorage.setItem(`onboarded_${user.uid}`, 'true');
+      setShowOnboarding(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -31,34 +51,37 @@ export default function App() {
   }
 
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route path="/" element={user ? <Navigate to="/dashboard" /> : <LandingPage />} />
-      <Route path="/home" element={<LandingPage />} />
-      <Route path="/auth" element={user ? <Navigate to="/dashboard" /> : <Auth />} />
-      <Route path="/published/:projectId" element={<PublishedPage />} />
-      <Route path="/docs" element={<Docs />} />
-      <Route path="/terms" element={<Terms />} />
-      <Route path="/privacy" element={<Privacy />} />
-      <Route path="/about" element={<About />} />
-      <Route path="/features" element={<Features />} />
+    <>
+      {showOnboarding && <Onboarding onComplete={handleOnboardingComplete} />}
+      <Routes>
+        {/* Public Routes */}
+        <Route path="/" element={user ? <Navigate to="/dashboard" /> : <LandingPage />} />
+        <Route path="/home" element={<LandingPage />} />
+        <Route path="/auth" element={user ? <Navigate to="/dashboard" /> : <Auth />} />
+        <Route path="/published/:projectId" element={<PublishedPage />} />
+        <Route path="/docs" element={<Docs />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/features" element={<Features />} />
 
-      {/* Protected Routes */}
-      <Route 
-        path="/dashboard" 
-        element={user ? <Dashboard /> : <Navigate to="/auth" />} 
-      />
-      <Route 
-        path="/editor" 
-        element={user ? <EditorView /> : <Navigate to="/auth" />} 
-      />
-      <Route 
-        path="/editor/:projectId" 
-        element={user ? <EditorView /> : <Navigate to="/auth" />} 
-      />
+        {/* Protected Routes */}
+        <Route 
+          path="/dashboard" 
+          element={user ? <Dashboard /> : <Navigate to="/auth" />} 
+        />
+        <Route 
+          path="/editor" 
+          element={user ? <EditorView /> : <Navigate to="/auth" />} 
+        />
+        <Route 
+          path="/editor/:projectId" 
+          element={user ? <EditorView /> : <Navigate to="/auth" />} 
+        />
 
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" />} />
-    </Routes>
+        {/* Fallback */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
   );
 }

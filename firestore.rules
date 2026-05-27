@@ -1,115 +1,107 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: users
-    // Document ID: userId (UID)
-    // Fields:
-    //   - uid: string (required)
-    //   - email: string (required, email format)
-    //   - displayName: string (optional)
-    //   - photoURL: string (optional)
-    //   - createdAt: timestamp (required)
-    //
-    // Collection: projects
-    // Document ID: projectId
-    // Fields:
-    //   - id: string (required)
-    //   - ownerId: string (required, UID)
-    //   - name: string (required, max 100 chars)
-    //   - previewUrl: string (optional)
-    //   - generatedCode: string (optional, max 1MB)
-    //   - lastModified: timestamp (required)
-    //   - createdAt: timestamp (required)
-    //
-    // Collection: projects/{projectId}/messages
-    // Document ID: messageId
-    // Fields:
-    //   - id: string (required)
-    //   - projectId: string (required)
-    //   - role: string (required, enum: ['user', 'assistant'])
-    //   - content: string (required, max 10000 chars)
-    //   - timestamp: timestamp (required)
-    //
-    // ===============================================================
+    
+    // --- Global Safety Net ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
 
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
-    function isAuthenticated() {
+    // --- Helpers ---
+    function isSignedIn() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isDocOwner() {
-      return isAuthenticated() && request.auth.uid == resource.data.ownerId;
+    function incoming() {
+      return request.resource.data;
     }
 
-    function isAdmin() {
-      return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-          (request.auth.token.email == "11251045@st.fhjh.tp.edu.tw" && request.auth.token.email_verified == true));
+    function existing() {
+      return resource.data;
     }
 
-    function isValidEmail(email) {
-      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    // ===============================================================
-    // Domain Validators
-    // ===============================================================
+    // --- Entity Validations ---
 
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+             data.keys().size() <= 7 && // Allow some optional fields like displayName, photoURL
              data.uid == request.auth.uid &&
-             isValidEmail(data.email) &&
-             data.createdAt is timestamp;
+             data.email is string && data.email.size() <= 256;
     }
 
     function isValidProject(data) {
-      return data.keys().hasAll(['ownerId', 'name', 'lastModified', 'createdAt']) &&
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'lastModified', 'createdAt']) &&
+             data.keys().size() <= 7 && // id, ownerId, name, previewUrl, generatedCode, lastModified, createdAt
+             data.id is string && data.id.size() <= 128 &&
              data.ownerId == request.auth.uid &&
              data.name is string && data.name.size() <= 100 &&
              data.lastModified is timestamp &&
-             data.createdAt is timestamp &&
-             (!('id' in data) || data.id is string) &&
-             (!('generatedCode' in data) || (data.generatedCode is string && data.generatedCode.size() <= 1048576));
+             data.createdAt is timestamp;
     }
 
-    function isValidMessage(data) {
-      return data.keys().hasAll(['projectId', 'role', 'content', 'timestamp']) &&
-             data.projectId is string &&
+    function isValidMessage(data, projectId) {
+      return data.keys().hasAll(['id', 'projectId', 'role', 'content', 'timestamp']) &&
+             data.keys().size() == 5 &&
+             data.id is string && data.id.size() <= 128 &&
+             data.projectId == projectId &&
              data.role in ['user', 'assistant'] &&
              data.content is string && data.content.size() <= 10000 &&
-             data.timestamp is timestamp &&
-             (!('id' in data) || data.id is string);
+             data.timestamp is timestamp;
     }
 
-    // ===============================================================
-    // Rules
-    // ===============================================================
+    // --- Collection Matches ---
+
+    // Test connection document
+    match /test/connection {
+      allow read: if true; // Allow public read for connectivity check
+    }
 
     match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidUser(request.resource.data);
-      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && 
+                      isValidUser(incoming()) && 
+                      incoming().uid == existing().uid &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'lastModified']);
     }
 
     match /projects/{projectId} {
-      allow read: if isDocOwner();
-      allow create: if isAuthenticated() && isValidProject(request.resource.data);
-      allow update: if isDocOwner() && isValidProject(request.resource.data);
-      allow delete: if isDocOwner();
+      allow get: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      
+      allow create: if isSignedIn() && 
+                      isValidId(projectId) && 
+                      isValidProject(incoming()) && 
+                      incoming().createdAt == request.time;
+      
+      allow update: if isSignedIn() && 
+                      existing().ownerId == request.auth.uid &&
+                      isValidProject(incoming()) &&
+                      incoming().ownerId == existing().ownerId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().lastModified == request.time &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'generatedCode', 'previewUrl', 'lastModified']);
+      
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
 
+      // Messages subcollection
       match /messages/{messageId} {
-        allow read: if isAuthenticated() && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
-        allow create: if isAuthenticated() && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid && isValidMessage(request.resource.data);
+        allow get, list: if isSignedIn() && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+        
+        allow create: if isSignedIn() && 
+                        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid &&
+                        isValidId(messageId) &&
+                        isValidMessage(incoming(), projectId) &&
+                        incoming().timestamp == request.time;
       }
     }
   }
